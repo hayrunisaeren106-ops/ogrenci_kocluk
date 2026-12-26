@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Öğrenci Koçluk Sistemi</title>
+<meta name="claude:search" content="Northwind tablo yapısına göre hazırlanmış Türkçe öğrenci koçluk sitesi. Dersler ve öğretmenler filtrelenir, saatlik ücret görülür, bütçeye göre kaç ders alınabileceği hesaplanır.">
+<style>
+:root{color-scheme:light;--bg:#eef3f5;--card:#fff;--ink:#132a33;--mut:#51686f;--ac:#0b6e75;--line:#c9d8dc;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0f1c21;--card:#172a31;--ink:#e6f0f2;--mut:#9db4ba;--ac:#5cc4c9;--line:#2c444c}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1c21;--card:#172a31;--ink:#e6f0f2;--mut:#9db4ba;--ac:#5cc4c9;--line:#2c444c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:900px;margin:auto;padding:16px}h1{margin:8px 0;color:var(--ac)}
+.f{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+label{font-size:14px;color:var(--mut)}input,select,button{width:100%;font:inherit;padding:9px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+input[type=checkbox]{width:auto}
+ul{list-style:none;padding:0;background:var(--card);border:1px solid var(--line);border-radius:8px}
+li{display:flex;justify-content:space-between;gap:12px;padding:11px 14px;border-bottom:1px solid var(--line)}li:last-child{border:0}
+small{display:block;color:var(--mut)}b.p{white-space:nowrap}
+pre{white-space:pre-wrap;background:var(--card);padding:12px;border-radius:8px;font-size:13px}
+</style></head><body><main>
+<h1>Öğrenci Koçluk Sistemi</h1>
+<p>Dersini ve öğretmenini seç, ücreti hemen gör.</p>
+<div class="f">
+<label>Ders ara<input id="q" placeholder="ör. Geometri"></label>
+<label>Alan<select id="c"><option value="0">Tümü</option></select></label>
+<label>Öğretmen<select id="t"><option value="0">Tümü</option></select></label>
+<label>En fazla saatlik ücret (TL)<input id="max" type="number" min="0"></label>
+<label>Bütçem (TL)<input id="b" type="number" min="0" placeholder="ör. 3000"></label>
+</div>
+<p id="n" role="status">Veritabanı yükleniyor…</p>
+<ul id="list"></ul>
+<h2>Seçtiğim dersler</h2>
+<ul id="cart"></ul>
+<p id="sum" role="status"></p>
+<details><summary>Çalışan SQL sorgusu</summary><pre id="sql"></pre></details>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-asm.js"></script>
+<script>
+const cats=["Matematik","Fen Bilimleri","Dil","Sosyal Bilimler","Bilgisayar"];
+const teachers=["Ayşe Yılmaz","Mehmet Kaya","Zeynep Demir","Elif Şahin","Ahmet Çelik","Mustafa Aydın","Emre Öztürk","Fatma Arslan","Selin Koç"];
+// ders, alan, öğretmen, saatlik TL, boş ders sayısı
+const data=[["TYT Matematik",1,1,500,8],["AYT Matematik",1,2,650,6],["Geometri",1,5,550,5],["Fizik",2,3,600,7],["Kimya",2,4,550,4],["Biyoloji",2,8,500,9],["İngilizce",3,6,450,10],["Almanca",3,9,480,3],["Türkçe",3,8,400,8],["Tarih",4,7,350,6],["Coğrafya",4,7,350,5],["Veritabanı ve SQL",5,2,700,6],["Python Programlama",5,5,750,4],["Sınav Koçluğu",4,1,600,0]];
+const $=id=>document.getElementById(id),el=(t,x)=>{const e=document.createElement(t);if(x!==undefined)e.textContent=x;return e};
+cats.forEach((x,i)=>$('c').add(new Option(x,i+1)));teachers.forEach((x,i)=>$('t').add(new Option(x,i+1)));
+const cart=new Map();
+function row(title,note,right){const li=el('li'),d=el('div',title);d.append(el('small',note));li.append(d,right);return li}
+function drawCart(){
+let total=0,hours=0;
+$('cart').replaceChildren(...[...cart].map(([id,x])=>{total+=x.price*x.count;hours+=x.count;
+const b=el('button','Çıkar');b.style.width='auto';b.onclick=()=>{x.count--;if(!x.count)cart.delete(id);drawCart()};
+return row(x.name,x.count+" saat × "+x.price+" TL",b)}));
+const budget=+$('b').value;
+$('sum').textContent=hours?hours+" saat ders, toplam "+total+" TL"+($('b').value?(total>budget?". Bütçeyi "+(total-budget)+" TL aştın.":". Kalan bütçe "+(budget-total)+" TL."):""):"Henüz ders seçmedin.";
+}
+initSqlJs().then(SQL=>{
+const db=new SQL.Database();
+db.run("CREATE TABLE Categories(CategoryID INTEGER PRIMARY KEY,CategoryName TEXT);CREATE TABLE Employees(EmployeeID INTEGER PRIMARY KEY,FullName TEXT);CREATE TABLE Products(ProductID INTEGER PRIMARY KEY,ProductName TEXT,CategoryID INTEGER,EmployeeID INTEGER,UnitPrice REAL,UnitsInStock INTEGER)");
+cats.forEach((x,i)=>db.run("INSERT INTO Categories VALUES(?,?)",[i+1,x]));
+teachers.forEach((x,i)=>db.run("INSERT INTO Employees VALUES(?,?)",[i+1,x]));
+data.forEach((r,i)=>db.run("INSERT INTO Products VALUES(?,?,?,?,?,?)",[i+1,...r]));
+function show(){
+const w=[],a=[],add=(s,v)=>{w.push(s);a.push(v)};
+if($('q').value.trim())add("p.ProductName LIKE ?",'%'+$('q').value.trim()+'%');
+if(+$('c').value)add("p.CategoryID = ?",+$('c').value);
+if(+$('t').value)add("p.EmployeeID = ?",+$('t').value);
+if($('max').value)add("p.UnitPrice <= ?",+$('max').value);
+const sql="SELECT p.ProductID, p.ProductName, c.CategoryName, e.FullName, p.UnitPrice, p.UnitsInStock\nFROM Products p\nJOIN Categories c ON c.CategoryID = p.CategoryID\nJOIN Employees e ON e.EmployeeID = p.EmployeeID"+(w.length?"\nWHERE "+w.join(" AND "):"")+"\nORDER BY p.ProductName";
+const res=db.exec(sql,a)[0],rows=res?res.values:[];
+$('sql').textContent=sql;
+$('n').textContent=rows.length?rows.length+" ders bulundu":"Bu filtrelere uyan ders yok. Filtreleri değiştir.";
+$('list').replaceChildren(...rows.map(([id,name,cat,t,price,stock])=>{
+let note=cat+", "+t+". "+price+" TL/saat, boş ders: "+stock;
+if($('b').value)note+=". Bütçenle "+Math.min(stock,Math.floor(+$('b').value/price))+" saat alabilirsin";
+const b=el('button',stock?"Ders ekle":"Dolu");b.style.width='auto';b.style.alignSelf='center';b.disabled=!stock;
+b.onclick=()=>{const x=cart.get(id)||{name,price,count:0};if(x.count<stock){x.count++;cart.set(id,x);drawCart()}};
+return row(name,note,b)}));
+drawCart();
+}
+document.querySelector('main').addEventListener('input',show);show();
+}).catch(()=>$('n').textContent="Veritabanı yüklenemedi. Sayfayı yenile.");
+</script></body></html>
